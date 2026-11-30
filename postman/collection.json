@@ -1,0 +1,367 @@
+{
+  "info": {
+    "_postman_id": "74b70a18-40a1-4ad0-9e9d-21322c84d201",
+    "name": "TX2 - Self-drive Car Rental - Câu 2.2",
+    "description": "Kiểm thử Vehicle Provider và Rental Consumer. Chạy GET danh sách xe trước để lấy ID AVAILABLE; request Provider dừng/timeout cần điều kiện riêng như mô tả.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "vehicleBaseUrl",
+      "value": "http://localhost:8081"
+    },
+    {
+      "key": "rentalBaseUrl",
+      "value": "http://localhost:8082"
+    },
+    {
+      "key": "availableVehicleId",
+      "value": "1"
+    },
+    {
+      "key": "missingVehicleId",
+      "value": "999999"
+    }
+  ],
+  "item": [
+    {
+      "name": "Vehicle Service - Provider",
+      "item": [
+        {
+          "name": "List vehicles and select AVAILABLE ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{vehicleBaseUrl}}/api/v1/vehicles"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Vehicle list returns 200', function () { pm.response.to.have.status(200); });",
+                  "const vehicles = pm.response.json();",
+                  "const available = vehicles.find(vehicle => vehicle.status === 'AVAILABLE');",
+                  "pm.test('At least one vehicle is AVAILABLE', function () { pm.expect(available).to.exist; });",
+                  "if (available) pm.collectionVariables.set('availableVehicleId', String(available.id));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get vehicle details",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{vehicleBaseUrl}}/api/v1/vehicles/{{availableVehicleId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Vehicle details return 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Response includes status and daily price', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property('status');",
+                  "  pm.expect(body).to.have.property('pricePerDay');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update vehicle status to AVAILABLE",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"AVAILABLE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{vehicleBaseUrl}}/api/v1/vehicles/{{availableVehicleId}}/status"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Vehicle status update returns 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Vehicle is AVAILABLE', function () { pm.expect(pm.response.json().status).to.eql('AVAILABLE'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get missing vehicle - Provider 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{vehicleBaseUrl}}/api/v1/vehicles/{{missingVehicleId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Missing vehicle returns 404', function () { pm.response.to.have.status(404); });",
+                  "pm.test('Error JSON is standardized', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property('timestamp');",
+                  "  pm.expect(body).to.have.property('status', 404);",
+                  "  pm.expect(body).to.have.property('message');",
+                  "  pm.expect(body).to.have.property('path');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Rental Service - Consumer",
+      "item": [
+        {
+          "name": "Create rental - success",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"Nguyen Van A\",\n  \"customerPhone\": \"0901234567\",\n  \"vehicleId\": {{availableVehicleId}},\n  \"rentalDays\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{rentalBaseUrl}}/api/v1/rentals"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rental is created', function () { pm.response.to.have.status(201); });",
+                  "pm.test('Rental response is confirmed', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql('CONFIRMED');",
+                  "  pm.expect(body.totalPrice).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create rental - vehicle missing (404)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"Nguyen Van A\",\n  \"customerPhone\": \"0901234567\",\n  \"vehicleId\": {{missingVehicleId}},\n  \"rentalDays\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{rentalBaseUrl}}/api/v1/rentals"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Provider 404 maps to Consumer 404', function () { pm.response.to.have.status(404); });",
+                  "pm.test('Error JSON is standardized', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property('status', 404);",
+                  "  pm.expect(body).to.have.property('message');",
+                  "  pm.expect(body).to.have.property('path');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create rental - invalid input (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"\",\n  \"customerPhone\": \"invalid\",\n  \"vehicleId\": 0,\n  \"rentalDays\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{rentalBaseUrl}}/api/v1/rentals"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Invalid request returns 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('Error JSON is standardized', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property('status', 400);",
+                  "  pm.expect(body).to.have.property('message');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create rental - car already rented (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"Nguyen Van B\",\n  \"customerPhone\": \"0901234568\",\n  \"vehicleId\": {{availableVehicleId}},\n  \"rentalDays\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{rentalBaseUrl}}/api/v1/rentals",
+            "description": "Run after the success request using the same vehicle ID."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Unavailable vehicle returns 409', function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create rental - Provider stopped (503)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"Nguyen Van C\",\n  \"customerPhone\": \"0901234569\",\n  \"vehicleId\": {{availableVehicleId}},\n  \"rentalDays\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{rentalBaseUrl}}/api/v1/rentals",
+            "description": "Stop Vehicle Service before sending this request. The Consumer should return 503."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Unavailable Provider maps to 503', function () { pm.response.to.have.status(503); });",
+                  "pm.test('Error JSON is standardized', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property('status', 503);",
+                  "  pm.expect(body).to.have.property('message');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create rental - Provider timeout (503)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"Nguyen Van D\",\n  \"customerPhone\": \"0901234570\",\n  \"vehicleId\": {{availableVehicleId}},\n  \"rentalDays\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{rentalBaseUrl}}/api/v1/rentals",
+            "description": "Requires a deliberately slow Provider endpoint that exceeds VEHICLE_SERVICE_READ_TIMEOUT. The timeout behavior is also tested automatically by VehicleApiClientHttpTest."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Provider timeout maps to 503', function () { pm.response.to.have.status(503); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

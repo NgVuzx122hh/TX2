@@ -1,0 +1,104 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: tx2-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-root}
+    ports:
+      - "${DB_PORT:-3306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - tx2-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${DB_PASSWORD:-root}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  service-registry:
+    build:
+      context: ./source-code/service-registry
+    image: tx2/service-registry:1.0
+    container_name: tx2-service-registry
+    restart: unless-stopped
+    environment:
+      EUREKA_HOSTNAME: ${EUREKA_HOSTNAME:-service-registry}
+      EUREKA_SERVER_URL: ${EUREKA_SERVER_URL:-http://service-registry:8761/eureka/}
+    ports:
+      - "8761:8761"
+    networks:
+      - tx2-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8761/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  vehicle-service:
+    build:
+      context: ./source-code/vehicle-service
+    image: tx2/vehicle-service:1.0
+    container_name: tx2-vehicle-service
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      service-registry:
+        condition: service_healthy
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-root}
+      EUREKA_SERVER_URL: ${EUREKA_SERVER_URL:-http://service-registry:8761/eureka/}
+    ports:
+      - "8081:8081"
+    networks:
+      - tx2-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8081/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  rental-service:
+    build:
+      context: ./source-code/rental-service
+    image: tx2/rental-service:1.0
+    container_name: tx2-rental-service
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      service-registry:
+        condition: service_healthy
+      vehicle-service:
+        condition: service_healthy
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-root}
+      EUREKA_SERVER_URL: ${EUREKA_SERVER_URL:-http://service-registry:8761/eureka/}
+      VEHICLE_SERVICE_ID: ${VEHICLE_SERVICE_ID:-vehicle-service}
+      VEHICLE_SERVICE_CONNECT_TIMEOUT: ${VEHICLE_SERVICE_CONNECT_TIMEOUT:-3s}
+      VEHICLE_SERVICE_READ_TIMEOUT: ${VEHICLE_SERVICE_READ_TIMEOUT:-5s}
+    ports:
+      - "8082:8082"
+    networks:
+      - tx2-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8082/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+networks:
+  tx2-network:
+    driver: bridge
+
+volumes:
+  mysql_data:
